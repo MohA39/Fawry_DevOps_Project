@@ -1,0 +1,24 @@
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bucketlist
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://gitlab.com/fawry-group6410349/fawry-devops-project.git
+    targetRevision: part1
+    path: gitops
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bucketlist
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
