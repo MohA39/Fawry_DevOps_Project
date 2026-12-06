@@ -61,8 +61,8 @@ deploy-gitops:
     - git config user.email "gitlab-ci@example.com"
     - export GITOPS_BRANCH="gitops-update-$CI_PIPELINE_ID"
     - git checkout -b "$GITOPS_BRANCH"
-    - sed -i "s|image: .*flaskapp:.*|image: $DOCKERHUB_USERNAME/flaskapp:$CI_COMMIT_SHA|" gitops/flask-deployment.yaml
-    - sed -i "s|image: .*mysql-bucketlist:.*|image: $DOCKERHUB_USERNAME/mysql-bucketlist:$CI_COMMIT_SHA|" gitops/mysql-deployment.yaml
+    - 'sed -i "s|image: .*flaskapp:.*|image: $DOCKERHUB_USERNAME/flaskapp:$CI_COMMIT_SHA|" gitops/flask-deployment.yaml'
+    - 'sed -i "s|image: .*mysql-bucketlist:.*|image: $DOCKERHUB_USERNAME/mysql-bucketlist:$CI_COMMIT_SHA|" gitops/mysql-deployment.yaml'
     - git add gitops/flask-deployment.yaml gitops/mysql-deployment.yaml
     - git commit -m "Update application images to $CI_COMMIT_SHA"
     - git remote set-url origin "https://oauth2:${GITLAB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
