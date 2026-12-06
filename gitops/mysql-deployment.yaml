@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: mysql
-          image: rawanashraf/mysql-bucketlist:2.0
+          image: rawanashraf/mysql-bucketlist:6d3fc2ec519137ab1229a0da81ca6deb4b615650
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3306

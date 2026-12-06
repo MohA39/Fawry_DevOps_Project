@@ -17,7 +17,7 @@ spec:
         - name: dockerhub-secret
       containers:
         - name: flask
-          image: rawanashraf/flaskapp:2.1
+          image: rawanashraf/flaskapp:6d3fc2ec519137ab1229a0da81ca6deb4b615650
           imagePullPolicy: Always
           ports:
             - containerPort: 5002
