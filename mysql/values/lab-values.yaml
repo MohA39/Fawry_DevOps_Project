@@ -1,0 +1,21 @@
+image:
+  repository: registry.example.com/team/flask-mysql
+  tag: "1.0.0-abc1234"
+  pullPolicy: IfNotPresent
+
+# leave empty if there is no private registry yet
+imagePullSecretName: ""
+
+secretName: mysql-secret
+database:
+  name: BucketList
+service:
+  name: db-service
+  port: 3306
+storage:
+  size: 1Gi
+  storageClassName: manual
+  hostPath: /mnt/data/mysql-lab
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits:   { cpu: 500m, memory: 1Gi }
