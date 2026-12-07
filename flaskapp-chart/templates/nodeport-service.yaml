@@ -1,0 +1,15 @@
+{{- if .Values.nodePort.enabled }}
+# extra service for the NodePort bonus, flask-service stays ClusterIP
+apiVersion: v1
+kind: Service
+metadata:
+  name: flask-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: flask
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: 5002
+      nodePort: {{ .Values.nodePort.port }}
+{{- end }}

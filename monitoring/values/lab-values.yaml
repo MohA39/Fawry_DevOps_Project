@@ -1,0 +1,10 @@
+# must match the helm release name of kube-prometheus-stack,
+# prometheus only picks up ServiceMonitors/rules with this label
+prometheusRelease: monitoring
+
+appNamespace: flaskapp-lab
+
+alerts:
+  notReadyFor: 2m
+  errorRateThreshold: 0.05   # 5% of requests returning 5xx
+  errorRateFor: 2m

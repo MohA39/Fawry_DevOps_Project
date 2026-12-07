@@ -1,0 +1,17 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: flask
+  labels:
+    release: {{ .Values.prometheusRelease }}
+spec:
+  namespaceSelector:
+    matchNames:
+      - {{ .Values.appNamespace }}
+  selector:
+    matchLabels:
+      app: flask   # flask-service has this label, the nodeport one doesn't
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

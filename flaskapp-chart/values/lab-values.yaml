@@ -1,0 +1,36 @@
+image:
+  repository: registry.example.com/team/flaskapp
+  tag: "1.0.0-abc1234"
+  pullPolicy: IfNotPresent
+
+# leave empty if there is no private registry yet
+imagePullSecretName: ""
+
+replicas: 1
+
+database:
+  name: BucketList
+  host: db-service
+  user: root
+
+# secrets are created with kubectl, not stored in git (see README)
+mysqlSecretName: mysql-secret
+flaskSecretName: flask-secret
+
+service:
+  name: flask-service
+  port: 5002
+
+ingress:
+  enabled: true
+  className: nginx   # use "traefik" on a default k3s install
+  host: flaskapp.local
+  path: /flask
+
+nodePort:
+  enabled: true
+  port: 30080
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits:   { cpu: 250m, memory: 256Mi }
