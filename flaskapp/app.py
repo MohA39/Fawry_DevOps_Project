@@ -1,9 +1,31 @@
 
-from flask import Flask, render_template, request, redirect, session, jsonify
+from flask import Flask, render_template, request, redirect, session, jsonify, url_for
 from flaskext.mysql import MySQL
+from prometheus_flask_exporter import PrometheusMetrics
 import os
 
+
+class PrefixMiddleware:
+    # The ingress sends requests as /flask/..., so strip the prefix and set
+    # SCRIPT_NAME so url_for() builds links with /flask in front.
+    # Requests without the prefix (probes, NodePort, debug pod) still work.
+    def __init__(self, wsgi_app, prefix):
+        self.wsgi_app = wsgi_app
+        self.prefix = prefix.rstrip('/')
+
+    def __call__(self, environ, start_response):
+        path = environ.get('PATH_INFO', '')
+        if self.prefix and (path == self.prefix or path.startswith(self.prefix + '/')):
+            environ['SCRIPT_NAME'] = self.prefix
+            environ['PATH_INFO'] = path[len(self.prefix):] or '/'
+        return self.wsgi_app(environ, start_response)
+
+
 app = Flask(__name__)
+app.wsgi_app = PrefixMiddleware(app.wsgi_app, os.environ.get('URL_PREFIX', '/flask'))
+
+# exposes /metrics for prometheus
+metrics = PrometheusMetrics(app)
 
 # Secret key must be provided through an environment variable
 app.secret_key = os.environ['FLASK_SECRET_KEY']
@@ -113,7 +135,7 @@ def validateLogin():
         if data and data[0][3] == password:
             session.clear()
             session['user'] = data[0][0]
-            return redirect('/userHome')
+            return redirect(url_for('userHome'))
 
         return render_template(
             'error.html',
@@ -147,7 +169,7 @@ def userHome():
 @app.route('/logout')
 def logout():
     session.clear()
-    return redirect('/')
+    return redirect(url_for('main'))
 
 
 # Show add wish page
@@ -197,7 +219,7 @@ def addWish():
         cursor.callproc('sp_addWish', (title, description, user))
         conn.commit()
 
-        return redirect('/userHome')
+        return redirect(url_for('userHome'))
 
     except Exception:
         if conn:

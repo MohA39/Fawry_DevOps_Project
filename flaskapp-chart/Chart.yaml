@@ -1,0 +1,5 @@
+apiVersion: v2
+name: flaskapp
+description: BucketList Flask app (deployment, services, ingress)
+version: 0.1.0
+appVersion: "1.0.0"
