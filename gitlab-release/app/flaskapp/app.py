@@ -7,6 +7,15 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 LAB_LIST_ID = 0
 
+if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+    # The image runs several Gunicorn workers. They share counters through this directory.
+    from prometheus_flask_exporter.multiprocess import GunicornInternalPrometheusMetrics as Metrics
+else:
+    from prometheus_flask_exporter import PrometheusMetrics as Metrics
+
+# Probe requests are left out so the error-rate alert reflects real traffic only.
+metrics = Metrics(app, group_by="endpoint", excluded_paths=["^/healthz$", "^/readyz$"])
+
 
 class MissingDatabasePassword(Exception):
     pass

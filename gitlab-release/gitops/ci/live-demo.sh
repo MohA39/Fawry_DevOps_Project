@@ -21,7 +21,7 @@ curl -fsSL --retry 3 https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz |
 
 k3d cluster create fawry --servers 1 --agents 1 --image rancher/k3s:v1.34.5-k3s1 \
   --api-port 0.0.0.0:6550 --k3s-arg '--tls-san=docker@server:0' \
-  --k3s-arg '--disable=traefik@server:0' --timeout 180s
+  --k3s-arg '--disable=traefik@server:0' --port '30080:30080@agent:0' --timeout 180s
 kubectl config set-cluster k3d-fawry --server=https://docker:6550
 kubectl wait --for=condition=Ready nodes --all --timeout=180s
 test "$(kubectl get nodes -o name | wc -l)" -eq 2
@@ -144,3 +144,19 @@ for attempt in {1..45}; do
 done
 kubectl -n flaskapp-lab logs pod/network-check
 [[ "$phase" == Succeeded ]]
+
+# NodePort bonus: k3d publishes the agent node's port 30080 on the Docker service host.
+for attempt in {1..15}; do
+  if curl -fsS --max-time 5 -o /dev/null http://docker:30080/flask; then break; fi
+  sleep 2
+done
+curl -fsS --max-time 5 -o /dev/null -w 'NodePort 30080 on the k3d agent returned HTTP %{http_code}\n' \
+  http://docker:30080/flask
+
+kubectl -n flaskapp-lab exec deployment/flaskapp -- python -c '
+from urllib.request import urlopen
+urlopen("http://localhost:8000/flask", timeout=5).read()
+body = urlopen("http://localhost:8000/metrics", timeout=5).read().decode()
+assert "flask_http_request_total{method=\"GET\",status=\"200\"}" in body, body
+print("Flask exposes request counters on /metrics for Prometheus")
+'

@@ -13,8 +13,11 @@ ingress:
   host: ''
   controllerNamespace: ingress-nginx
 nodePort:
-  enabled: false
+  enabled: true
   port: 30080
+metrics:
+  enabled: true
+  prometheusNamespace: monitoring
 resources:
   requests:
     cpu: 100m

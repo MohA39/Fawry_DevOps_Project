@@ -4,11 +4,11 @@
 - [GitOps manifests and live demo repository](https://gitlab.com/personal-lab-group7375150/flaskapp-k8s-gitops)
 - [Release MR !2, opened automatically by deploy-gitops](https://gitlab.com/personal-lab-group7375150/flaskapp-k8s-gitops/-/merge_requests/2)
 
-Keep the two charts at the GitOps repository root. Argo CD watches `flaskapp` and `mysql` independently, both in `flaskapp-lab`. Auto-sync and self-heal are enabled. Auto-prune is disabled to avoid automatic cleanup of resources removed from Git.
+Keep the two charts at the GitOps repository root. Argo CD watches `flaskapp` and `mysql` independently, both in `flaskapp-lab`. Auto-sync and self-heal are enabled. Auto-prune is disabled to avoid automatic cleanup of resources removed from Git. The optional `monitoring` chart is a third Application, described in [Monitoring and alerts](#monitoring-and-alerts-bonus).
 
 ## GitLab-hosted two-node demo
 
-After merging the release MR, start the manual `live-demo` job on the protected GitOps default branch. It uses k3d to start one K3s server and one K3s agent in an isolated Linux runner job. It verifies the checked-out release revision through Argo CD, exercises the service, ingress, network policy, self-heal and MySQL persistence, and produces a WebM browser recording and a cluster transcript in the job artifacts. The runner removes the cluster when the job ends.
+After merging the release MR, start the manual `live-demo` job on the protected GitOps default branch. It uses k3d to start one K3s server and one K3s agent in an isolated Linux runner job. It verifies the checked-out release revision through Argo CD, exercises the service, ingress, network policy, self-heal, MySQL persistence, the NodePort and the Flask `/metrics` endpoint, and produces a WebM browser recording and a cluster transcript in the job artifacts. The runner removes the cluster when the job ends.
 
 Create a read-only `read_registry` deploy token in the application project and store its username and token in the GitOps project as protected `REGISTRY_PULL_USER` and masked, protected `REGISTRY_PULL_PASSWORD`. Argo CD uses the job's short-lived GitLab token to read its own repository. The application publish job can use GitLab's built-in registry credentials.
 
@@ -91,7 +91,7 @@ Create a read-only `read_registry` deploy token in the application project and s
    kubectl -n flaskapp-lab logs mysql-0 --tail=20
    ```
 
-4. Confirm the service allows the designated debug pod and that MySQL blocks the same pod. Repeat the Flask test without the debug label to verify that it also blocks unwanted traffic. A timeout is the expected outcome for a denied connection.
+4. Confirm the service allows the designated debug pod and that MySQL blocks the same pod. MySQL accepts only Flask pods, so `mysql-denied` must time out. The lab values enable the NodePort, which opens Flask's port 8000 to every source, so `flask-denied` only times out after `nodePort.enabled` is set to `false` in Git. A timeout is the expected outcome for a denied connection.
 
    ```bash
    kubectl -n flaskapp-lab run flask-check --rm -i --restart=Never \
@@ -119,4 +119,53 @@ Create a read-only `read_registry` deploy token in the application project and s
 
 - For a static lab PV, set `storage.static.enabled=true`, `storage.static.nodeName` to the node's `kubernetes.io/hostname` label, and `storage.storageClassName=manual` in the MySQL values. Use a fresh deployment when changing the storage backend.
 - For dynamic NFS, install an NFS provisioner and configure a StorageClass for a reachable export. Set `storage.storageClassName` to that class and leave `storage.static.enabled=false`. Verify the new PVC is `Bound` and its PV's provisioner matches the class. Use a fresh lab or migrate and restore data before changing an existing claim.
-- For the NodePort bonus, enable `nodePort.enabled` in the Flask values in Git. The chart adds an ingress policy rule for external traffic to port 8000 in that profile. After Argo sync, run `curl http://NODE_IP:30080/flask` from a client outside the cluster. Use the default profile for the Flask denied-connectivity test.
+- The NodePort bonus is on in the lab values (`nodePort.enabled: true`, port `30080`). NodePort traffic comes from outside the cluster, so the Flask NetworkPolicy then admits any source on port 8000. Flask is already public through the Ingress, and MySQL stays limited to Flask pods. After Argo sync, run `curl -i http://NODE_IP:30080/flask` from a client outside the cluster. The live demo runs the same check against the k3d agent. Set `nodePort.enabled: false` in Git to close the NodePort and restore the Flask denied-connectivity test.
+
+## Monitoring and alerts (bonus)
+
+The design and its limits are in [the monitoring architecture](docs/monitoring-architecture.md). Flask serves Prometheus metrics on `/metrics`: request counts and latency by status code, summed across the Gunicorn workers. Probe requests are not counted. The `monitoring` chart adds:
+
+- a `ServiceMonitor` that scrapes `flask-service` on `/metrics` every 30 seconds
+- a `PrometheusRule` with two alerts:
+  - `PodNotReady`: a Pending or Running pod in `flaskapp-lab` has not been ready for 2 minutes, from kube-state-metrics
+  - `FlaskHighErrorRate`: more than 5% of Flask requests have returned 5xx for 2 minutes
+
+The Flask NetworkPolicy admits Prometheus pods from the `monitoring` namespace, set by `metrics.prometheusNamespace` in the Flask values.
+
+1. Install kube-prometheus-stack with the release name `monitoring`. Prometheus only selects ServiceMonitors and rules labelled `release: monitoring`, set by `prometheusRelease` in the monitoring values.
+
+   ```bash
+   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+   helm repo update
+   : "${KPS_CHART_VERSION:?Set the kube-prometheus-stack chart version first}"
+   helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+     --version "$KPS_CHART_VERSION" --namespace monitoring --create-namespace --wait
+   ```
+
+2. Register the third Application. It is in `argocd/optional/`, so `kubectl apply -f argocd/` and the live demo skip it, because its resource kinds exist only after step 1. Replace its placeholder `spec.source.repoURL` as for the other two.
+
+   ```bash
+   kubectl apply -f argocd/optional/application-monitoring.yaml
+   kubectl -n argocd get applications
+   ```
+
+3. Open Prometheus with `kubectl -n monitoring port-forward svc/monitoring-kube-prometheus-prometheus 9090` and browse to `http://localhost:9090`. Under Status > Targets, `serviceMonitor/flaskapp-lab/flaskapp/0` shows one UP target per Flask pod. Under Alerts, both rules are inactive. Run `sum by (status) (rate(flask_http_request_total[5m]))` while using the app.
+
+4. Trigger each alert, then undo the fault. Each alert goes Pending, then Firing after its 2-minute `for:` window plus a scrape.
+
+   ```bash
+   # FlaskHighErrorRate: read-only MySQL makes writes return 503 while reads and readiness still work.
+   kubectl -n flaskapp-lab exec mysql-0 -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SET GLOBAL read_only = ON"'
+   for i in $(seq 1 80); do
+     curl -s -o /dev/null -w '%{http_code} ' -d title=alert-test http://NODE_IP:30080/flask
+     sleep 3
+   done
+   kubectl -n flaskapp-lab exec mysql-0 -- sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SET GLOBAL read_only = OFF"'
+
+   # PodNotReady: an image that does not exist keeps the pod Pending.
+   kubectl -n flaskapp-lab run broken --image=busybox:does-not-exist
+   # Check Alerts after about 3 minutes, then remove the pod.
+   kubectl -n flaskapp-lab delete pod broken
+   ```
+
+   Stopping MySQL does not trigger `FlaskHighErrorRate`. Flask readiness checks the database, so both Flask pods leave the Service and stop receiving requests, and `PodNotReady` fires instead.
