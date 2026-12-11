@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mysql-lab
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.example.invalid/lab/flaskapp-k8s-gitops.git
+    targetRevision: main
+    path: mysql
+    helm:
+      valueFiles: [values/lab-values.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: flaskapp-lab
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false
