@@ -1,0 +1,24 @@
+image:
+  repository: registry.gitlab.com/personal-lab-group7375150/flaskapp-k8s-lab/flaskapp
+  tag: sha-d79b6706cea24e4b64234bcd7d336e2f96bd6ac7
+  digest: sha256:e10979d79dd8d29975cbab51a4dc2922d56d0b2b9084662c51491f70d8d2968d
+imagePullSecretName: registry-pull
+database:
+  host: db-service
+  name: BucketList
+  user: bucketapp
+  secretName: mysql-secret
+ingress:
+  className: nginx
+  host: ''
+  controllerNamespace: ingress-nginx
+nodePort:
+  enabled: false
+  port: 30080
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi

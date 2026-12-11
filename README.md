@@ -6,6 +6,10 @@ BucketList is a Flask web application connected to a MySQL database.
 
 The project uses Docker to containerize the application and database, Kubernetes to deploy and manage the containers, GitLab CI/CD to automate validation, building, and publishing, and Argo CD to implement GitOps deployment.
 
+### Verified GitLab release lab
+
+The [GitLab release lab](gitlab-release/README.md) contains the independently deployable Flask/MySQL setup, automated GitOps merge request, and two-node K3s demonstration.
+
 ## 2. Project Structure
 
 ```text

@@ -1,0 +1,27 @@
+image:
+  repository: registry.gitlab.com/personal-lab-group7375150/flaskapp-k8s-lab/flask-mysql
+  tag: sha-d79b6706cea24e4b64234bcd7d336e2f96bd6ac7
+  digest: sha256:051d0c5d2c5193abd1fdd1eee001ccfb2898432a7b3ce5b4ddeb6588b3b1d399
+  pullPolicy: IfNotPresent
+imagePullSecretName: registry-pull
+secretName: mysql-secret
+database:
+  name: BucketList
+  user: bucketapp
+service:
+  name: db-service
+  port: 3306
+storage:
+  size: 1Gi
+  storageClassName: local-path
+  static:
+    enabled: false
+    nodeName: ''
+    hostPath: /mnt/data/mysql-lab
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 500m
+    memory: 1Gi
