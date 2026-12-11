@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: flask-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: flaskapp
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.ingress.controllerNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: controller
+        - podSelector:
+            matchLabels:
+              role: lab-debug
+      ports:
+        - {protocol: TCP, port: 8000}
+    {{- if .Values.nodePort.enabled }}
+    # NodePort is intentionally reachable from external clients in the lab.
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - {protocol: TCP, port: 8000}
+    {{- end }}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: lab-container-resources
+spec:
+  limits:
+    - type: Container
+      default: {cpu: 500m, memory: 256Mi}
+      defaultRequest: {cpu: 50m, memory: 64Mi}

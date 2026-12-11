@@ -1,0 +1,41 @@
+stages: [validate, demo]
+
+helm-validate:
+  stage: validate
+  image:
+    name: alpine/helm:3.17.3
+    entrypoint: [""]
+  script:
+    - helm lint flaskapp -f flaskapp/values/lab-values.yaml
+    - helm lint mysql -f mysql/values/lab-values.yaml
+    - helm template flaskapp flaskapp -n flaskapp-lab -f flaskapp/values/lab-values.yaml > /dev/null
+    - helm template mysql mysql -n flaskapp-lab -f mysql/values/lab-values.yaml > /dev/null
+
+live-demo:
+  stage: demo
+  image: node:22-bookworm
+  tags: [saas-linux-small-amd64]
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_CERT_PATH: /certs/client
+    DOCKER_TLS_VERIFY: "1"
+    HEALTHCHECK_TCP_PORT: "2376"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+      when: manual
+  timeout: 25m
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends docker.io jq
+    - npm install --prefix /tmp/fawry-browser playwright@1.51.1
+    - /tmp/fawry-browser/node_modules/.bin/playwright install --with-deps chromium
+  script:
+    - mkdir -p evidence
+    - bash -o pipefail -c 'bash ci/live-demo.sh 2>&1 | tee evidence/cluster.txt'
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [evidence/]
