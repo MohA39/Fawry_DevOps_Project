@@ -1,0 +1,98 @@
+stages: [validate, build, publish, deploy-gitops]
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+variables:
+  FLASK_IMAGE_NAME: flaskapp
+  MYSQL_IMAGE_NAME: flask-mysql
+  GITOPS_VALUES_FILE: values/lab-values.yaml
+  GITOPS_TARGET_BRANCH: main
+
+dockerfile-lint:
+  stage: validate
+  image:
+    name: hadolint/hadolint:v2.12.0-alpine
+    entrypoint: [""]
+  script:
+    - hadolint flaskapp/Dockerfile database/Dockerfile
+
+flask-tests:
+  stage: validate
+  image: python:3.12-slim
+  script:
+    - pip install --no-cache-dir -r flaskapp/requirements.txt pytest
+    - python -m pytest flaskapp
+
+.docker:
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_CERT_PATH: /certs/client
+    DOCKER_TLS_VERIFY: "1"
+    HEALTHCHECK_TCP_PORT: "2376"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+
+build:
+  extends: .docker
+  stage: build
+  script:
+    - docker build -t "flaskapp-build:$CI_COMMIT_SHA" flaskapp
+    - docker build -t "mysql-build:$CI_COMMIT_SHA" database
+    - docker save "flaskapp-build:$CI_COMMIT_SHA" "mysql-build:$CI_COMMIT_SHA" | gzip > images.tar.gz
+  artifacts:
+    paths: [images.tar.gz]
+    expire_in: 1 day
+
+publish:
+  extends: .docker
+  stage: publish
+  needs: [build]
+  resource_group: lab-registry
+  script:
+    - export IMAGE_TAG="sha-$CI_COMMIT_SHA"
+    - export REGISTRY_PATH="${IMAGE_REGISTRY:-$CI_REGISTRY_IMAGE}"
+    - export FLASK_REPOSITORY="$REGISTRY_PATH/$FLASK_IMAGE_NAME" MYSQL_REPOSITORY="$REGISTRY_PATH/$MYSQL_IMAGE_NAME"
+    - printf '%s' "${REGISTRY_PASSWORD:-$CI_REGISTRY_PASSWORD}" | docker login "${REGISTRY_PATH%%/*}" --username "${REGISTRY_USER:-$CI_REGISTRY_USER}" --password-stdin
+    - docker load -i images.tar.gz
+    - docker tag "flaskapp-build:$CI_COMMIT_SHA" "$FLASK_REPOSITORY:$IMAGE_TAG"
+    - docker tag "mysql-build:$CI_COMMIT_SHA" "$MYSQL_REPOSITORY:$IMAGE_TAG"
+    - |
+      push_digest() {
+        if result=$(docker push "$1:$IMAGE_TAG"); then
+          printf '%s\n' "$result" >&2
+          printf '%s\n' "$result" | sed -n 's/.* digest: \(sha256:[0-9a-f]\{64\}\) size:.*/\1/p'
+        else
+          printf '%s\n' "$result" >&2
+          return 1
+        fi
+      }
+      FLASK_DIGEST=$(push_digest "$FLASK_REPOSITORY")
+      MYSQL_DIGEST=$(push_digest "$MYSQL_REPOSITORY")
+      test -n "$FLASK_DIGEST" && test -n "$MYSQL_DIGEST"
+      printf 'IMAGE_TAG=%s\nFLASK_REPOSITORY=%s\nMYSQL_REPOSITORY=%s\nFLASK_DIGEST=%s\nMYSQL_DIGEST=%s\n' \
+        "$IMAGE_TAG" "$FLASK_REPOSITORY" "$MYSQL_REPOSITORY" "$FLASK_DIGEST" "$MYSQL_DIGEST" > release.env
+  artifacts:
+    reports:
+      dotenv: release.env
+
+deploy-gitops:
+  stage: deploy-gitops
+  image: python:3.12-slim
+  needs: [publish]
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true"'
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+    - pip install --no-cache-dir PyYAML==6.0.2
+  script:
+    - python ci/deploy_gitops.py

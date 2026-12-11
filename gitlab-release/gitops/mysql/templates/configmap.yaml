@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+data:
+  MYSQL_DATABASE: {{ .Values.database.name | quote }}
+  MYSQL_USER: {{ .Values.database.user | quote }}
