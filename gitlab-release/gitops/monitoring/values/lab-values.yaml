@@ -1,0 +1,8 @@
+# Must match the kube-prometheus-stack release name. Prometheus only selects
+# ServiceMonitors and rules labelled release: <release name>.
+prometheusRelease: monitoring
+scrapeInterval: 30s
+alerts:
+  notReadyFor: 2m
+  errorRateThreshold: 0.05
+  errorRateFor: 2m

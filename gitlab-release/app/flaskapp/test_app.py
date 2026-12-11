@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pymysql
@@ -43,3 +47,30 @@ def test_lists_escaped_wishes(monkeypatch):
     response = bucket_list.app.test_client().get("/flask")
     assert b"&lt;Cairo&gt;" in response.data
     cursor.callproc.assert_called_once_with("sp_GetWishByUser", (0,))
+
+
+def test_metrics_count_requests_but_not_probes():
+    client = bucket_list.app.test_client()
+    client.get("/healthz")
+    client.get("/readyz")
+    client.get("/")
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'flask_http_request_total{method="GET",status="302"}' in body
+    assert 'endpoint="health"' not in body
+    assert 'endpoint="readiness"' not in body
+
+
+def test_metrics_aggregate_in_gunicorn_multiprocess_mode(tmp_path):
+    # The image sets PROMETHEUS_MULTIPROC_DIR, which prometheus_client reads at import time.
+    script = "\n".join([
+        "import app",
+        "client = app.app.test_client()",
+        "client.get('/')",
+        "body = client.get('/metrics').get_data(as_text=True)",
+        "assert type(app.metrics).__name__ == 'GunicornInternalPrometheusMetrics'",
+        "assert 'flask_http_request_total{method=\"GET\",status=\"302\"} 1.0' in body, body",
+    ])
+    env = {**os.environ, "PROMETHEUS_MULTIPROC_DIR": str(tmp_path)}
+    subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).parent, env=env, check=True)

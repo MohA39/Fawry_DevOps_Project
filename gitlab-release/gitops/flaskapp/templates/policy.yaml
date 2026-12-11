@@ -20,6 +20,18 @@ spec:
               role: lab-debug
       ports:
         - {protocol: TCP, port: 8000}
+    {{- if .Values.metrics.enabled }}
+    # Prometheus from kube-prometheus-stack scrapes /metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.metrics.prometheusNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8000}
+    {{- end }}
     {{- if .Values.nodePort.enabled }}
     # NodePort is intentionally reachable from external clients in the lab.
     - from:

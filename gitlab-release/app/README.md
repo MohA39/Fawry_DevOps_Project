@@ -1,6 +1,6 @@
 # Flask Bucket List on Kubernetes
 
-The Flask app serves a shared Bucket List at `/flask`. It uses the MySQL stored procedures from the [MySQL starter branch](https://github.com/MohA39/Fawry_DevOps_Project/tree/mysql-part). GitLab builds and publishes both images, then opens an MR against the separate GitOps repository. Argo CD deploys the merged changes.
+The Flask app serves a shared Bucket List at `/flask`. It uses the MySQL stored procedures from the [MySQL starter branch](https://github.com/MohA39/Fawry_DevOps_Project/tree/mysql-part). GitLab builds and publishes both images, then opens an MR against the separate GitOps repository. Argo CD deploys the merged changes. Flask also serves Prometheus request metrics on `/metrics`. The [GitOps README](../gitops/README.md#monitoring-and-alerts-bonus) covers scraping and alerts.
 
 ## Repository setup
 
@@ -52,6 +52,7 @@ python -m pytest flaskapp
 hadolint flaskapp/Dockerfile database/Dockerfile
 helm lint gitops/flaskapp -f gitops/flaskapp/values/lab-values.yaml
 helm lint gitops/mysql -f gitops/mysql/values/lab-values.yaml
+helm lint gitops/monitoring -f gitops/monitoring/values/lab-values.yaml
 ```
 
 ## Issues and fixes
@@ -59,4 +60,5 @@ helm lint gitops/mysql -f gitops/mysql/values/lab-values.yaml
 - The starter SQL seeded a plaintext demo account. Removed the seed and kept the Bucket List tables and procedures. The application uses a dedicated MySQL user created by the upstream entrypoint.
 - The starter probes passed a password as a command argument. MySQL now uses TCP probes, and Flask readiness checks the schema through a DB connection. Flask logs a generic database error.
 - The starter hostPath volume could be mounted against different local disks after rescheduling. The default uses K3s `local-path`. The optional static volume binds to an explicitly named node.
+- Each Flask pod runs two Gunicorn workers, so a plain metrics registry would report whichever worker answered the scrape. The image sets `PROMETHEUS_MULTIPROC_DIR`, and `gunicorn.conf.py` removes an exited worker's live gauges, so `/metrics` reports totals across both workers.
 - The existing GitHub repository provides the starter history. A GitLab app project, GitOps project, registry, and runner are required for the supplied GitLab pipeline to open a live MR.

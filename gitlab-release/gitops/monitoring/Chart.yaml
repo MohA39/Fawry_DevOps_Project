@@ -1,0 +1,4 @@
+apiVersion: v2
+name: monitoring
+description: ServiceMonitor and alert rules for the Flask app. Requires kube-prometheus-stack.
+version: 0.1.0

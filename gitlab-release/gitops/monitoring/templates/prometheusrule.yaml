@@ -1,0 +1,38 @@
+{{- $ns := .Release.Namespace -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: flaskapp-alerts
+  labels:
+    release: {{ .Values.prometheusRelease | quote }}
+spec:
+  groups:
+    - name: flaskapp
+      rules:
+        # A Pending or Running pod in the lab namespace (Flask or MySQL) that is not ready.
+        # Completed pods, such as finished debug pods, are ignored.
+        - alert: PodNotReady
+          expr: |
+            sum by (pod) (
+              kube_pod_status_ready{namespace="{{ $ns }}", condition="false"}
+                * on (namespace, pod) group_left ()
+              max by (namespace, pod) (kube_pod_status_phase{namespace="{{ $ns }}", phase=~"Pending|Running"})
+            ) > 0
+          for: {{ .Values.alerts.notReadyFor }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{`Pod {{ $labels.pod }} is not ready`}}"
+
+        # Share of Flask requests answered with 5xx. Probe requests are not counted by the app.
+        - alert: FlaskHighErrorRate
+          expr: |
+            sum(rate(flask_http_request_total{namespace="{{ $ns }}", status=~"5.."}[5m]))
+              /
+            sum(rate(flask_http_request_total{namespace="{{ $ns }}"}[5m]))
+              > {{ .Values.alerts.errorRateThreshold }}
+          for: {{ .Values.alerts.errorRateFor }}
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{`Flask returns 5xx for {{ $value | humanizePercentage }} of requests`}}"
